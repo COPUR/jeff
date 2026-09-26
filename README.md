@@ -134,7 +134,7 @@ Set environment variables before starting the server.
 | `JEFF_MAX_BATCH` / `JEFF_MAX_WAIT_MS` | `16` / `5` | Batch size / wait in ms |
 | `JEFF_MAX_QUEUE` | `256` | Queued requests before HTTP 529 |
 | `JEFF_RATE_LIMIT_RPS` / `JEFF_RATE_LIMIT_BURST` | `0` (off) / `20` | Per-key rate limit |
-| `JEFF_MAX_QUESTIONS` / `JEFF_MAX_LABELS` / `JEFF_MAX_STATE_CHARS` | `64` / `64` / `20000` | Request limits; exceeded limits return 422 |
+| `JEFF_MAX_QUESTIONS` / `JEFF_MAX_LABELS` / `JEFF_MAX_STATE_CHARS` | `64` / `255` / `20000` | Request limits; exceeded limits return 422 |
 
 <details>
 <summary>Model and backend settings</summary>
@@ -181,6 +181,28 @@ The wire format works with the official SDK; model behavior differs:
   share a pass and can affect each other. Set `JEFF_ISOLATE=all` for independence at extra cost.
 - **Tokens:** `usage.input_tokens` counts DeBERTa prompt + text tokens; `output_tokens` is nominal.
   Counts are not comparable to jev billing.
+
+### Using with jev-ultrafast
+
+[jev-ultrafast](https://github.com/browser-use/jev-ultrafast) and other jev clients that
+honour `TYPESAFE_BASE_URL` can point at jeff without code changes:
+
+```bash
+# jeff
+JEFF_API_KEYS=devkey JEFF_ISOLATE=all uv run jeff
+
+# client .env
+TYPESAFE_BASE_URL=http://127.0.0.1:8000
+TYPESAFE_API_KEY=devkey
+```
+
+- **Option count:** a browser page can expose more than 64 elements per target head;
+  `JEFF_MAX_LABELS` defaults to 255 to match jev.
+- **Isolation:** jev-ultrafast asks an operation head and several target heads in one request.
+  `JEFF_ISOLATE=all` scores each head in its own encoder pass so long target lists do not crowd
+  out the operation head.
+- **Accuracy:** agent steps are reasoning-heavy, where jeff trails jev (see Benchmarks).
+  Compare both on your own tasks before relying on jeff.
 
 ## Benchmarks
 

@@ -46,7 +46,8 @@ class Settings:
 
     # Request limits -> 422.
     max_questions: int = int(os.environ.get("JEFF_MAX_QUESTIONS", "64"))
-    max_labels_per_question: int = int(os.environ.get("JEFF_MAX_LABELS", "64"))
+    # 255 matches jev's documented choice cardinality (browser agents offer one option per element).
+    max_labels_per_question: int = int(os.environ.get("JEFF_MAX_LABELS", "255"))
     max_state_chars: int = int(os.environ.get("JEFF_MAX_STATE_CHARS", "20000"))
 
     # Prompt rendering (see jeff.core.groups.PromptOptions).
