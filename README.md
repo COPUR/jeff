@@ -159,6 +159,28 @@ to its path, and use `JEFF_NOUL_MODE=single` for usable noul results.
 
 </details>
 
+<details>
+<summary>Escalation settings (optional local Qwen / LM Studio fallback)</summary>
+
+Escalate only low-confidence questions to an OpenAI-compatible `/v1/chat/completions` endpoint
+(such as a local Qwen model served by LM Studio). Disabled by default; active only when
+`JEFF_ESCALATION_URL` is set and `JEFF_ESCALATION_THRESHOLD > 0.0`.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `JEFF_ESCALATION_URL` | unset (off) | Base URL of OpenAI-compatible server (e.g. `http://127.0.0.1:1234`); calls `{url}/v1/chat/completions` |
+| `JEFF_ESCALATION_MODEL` | `qwen2.5-7b-instruct` | Model ID sent to the escalation endpoint |
+| `JEFF_ESCALATION_THRESHOLD` | `0.0` | Confidence threshold in `[0.0, 1.0]` below which a question escalates (`choice`/`score` compare `confidence`; `noul` compares `\|2 * noul - 1\|`) |
+| `JEFF_ESCALATION_TIMEOUT_MS` | `2500` | HTTP timeout in ms; network errors, timeouts, or invalid JSON fall back to GLiFormer's answer |
+
+Example with LM Studio running locally:
+
+```bash
+JEFF_ESCALATION_URL=http://127.0.0.1:1234 JEFF_ESCALATION_THRESHOLD=0.5 uv run jeff
+```
+
+</details>
+
 ## API and compatibility
 
 | Endpoint | Purpose |

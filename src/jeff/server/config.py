@@ -59,5 +59,31 @@ class Settings:
     # Calibrates probabilities/confidence/noul, not score; 1.0 disables scaling.
     temperature: float = float(os.environ.get("JEFF_TEMPERATURE", "3.2"))
 
+    # Optional Local Qwen / LM Studio OpenAI-compatible escalation (disabled by default).
+    escalation_url: str | None = field(default_factory=lambda: os.environ.get("JEFF_ESCALATION_URL") or None)
+    escalation_model: str = field(
+        default_factory=lambda: os.environ.get("JEFF_ESCALATION_MODEL") or "qwen2.5-7b-instruct"
+    )
+    escalation_threshold: float = field(
+        default_factory=lambda: float(os.environ.get("JEFF_ESCALATION_THRESHOLD") or "0.0")
+    )
+    escalation_timeout_ms: int = field(
+        default_factory=lambda: int(os.environ.get("JEFF_ESCALATION_TIMEOUT_MS") or "2500")
+    )
+
     host: str = os.environ.get("JEFF_HOST", "0.0.0.0")
     port: int = int(os.environ.get("JEFF_PORT", "8000"))
+
+    def __post_init__(self) -> None:
+        if self.escalation_url is not None:
+            self.escalation_url = self.escalation_url.strip().rstrip("/") or None
+        if self.escalation_url is not None and not self.escalation_url.startswith(("http://", "https://")):
+            raise ValueError(f"escalation_url must use http:// or https://, got {self.escalation_url!r}")
+        if not 0.0 <= self.escalation_threshold <= 1.0:
+            raise ValueError(f"escalation_threshold must be in [0.0, 1.0], got {self.escalation_threshold!r}")
+        if self.escalation_timeout_ms <= 0:
+            raise ValueError(f"escalation_timeout_ms must be > 0, got {self.escalation_timeout_ms!r}")
+
+    @property
+    def escalation_enabled(self) -> bool:
+        return bool(self.escalation_url) and self.escalation_threshold > 0.0

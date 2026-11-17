@@ -9,11 +9,13 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 from typing import Any
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from ..core.engine import Engine
+from ..core.escalation import EscalationClient
 from ..core.groups import PromptOptions, build_groups
 from ..core.schemas import (
     ModelMetadata,
@@ -56,7 +58,11 @@ def _validation_error(loc: list[Any], msg: str, type_: str, input_: Any = None) 
     return JSONResponse({"detail": [{"loc": loc, "msg": msg, "type": type_, "input": input_}]}, status_code=422)
 
 
-def create_app(settings: Settings | None = None, engine: Engine | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    engine: Engine | None = None,
+    escalation_transport: httpx.AsyncBaseTransport | None = None,
+) -> FastAPI:
     cfg = settings or Settings()
 
     @asynccontextmanager
@@ -65,8 +71,28 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         app.state.engine = eng
         app.state.batcher = Batcher(eng, cfg.max_batch, cfg.max_wait_ms, cfg.max_queue)
         await app.state.batcher.start()
+        if cfg.escalation_enabled:
+            assert cfg.escalation_url is not None
+            app.state.escalator = EscalationClient(
+                base_url=cfg.escalation_url,
+                model=cfg.escalation_model,
+                threshold=cfg.escalation_threshold,
+                timeout_ms=cfg.escalation_timeout_ms,
+                state_format=eng.opts.state_format,
+                transport=escalation_transport,
+            )
+            log.info(
+                "escalation enabled: model=%s threshold=%.2f timeout_ms=%d",
+                cfg.escalation_model,
+                cfg.escalation_threshold,
+                cfg.escalation_timeout_ms,
+            )
+        else:
+            app.state.escalator = None
         log.info("jeff ready: backend=%s model=%s", eng.backend.name, eng.model_name)
         yield
+        if app.state.escalator is not None:
+            await app.state.escalator.aclose()
         await app.state.batcher.stop()
 
     app = FastAPI(title="jeff", lifespan=lifespan)
@@ -115,11 +141,24 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     async def stats(request: Request):
         backend = request.app.state.engine.backend
         info = backend.info() if hasattr(backend, "info") else {"backend": backend.name}
+        escalator = getattr(request.app.state, "escalator", None)
+        escalation_info = (
+            {
+                "enabled": True,
+                "model": cfg.escalation_model,
+                "threshold": cfg.escalation_threshold,
+                "timeout_ms": cfg.escalation_timeout_ms,
+                **escalator.stats.snapshot(),
+            }
+            if escalator is not None
+            else {"enabled": False}
+        )
         return {
             **request.app.state.batcher.stats.snapshot(),
             "backend": info,
             "prompt": asdict(request.app.state.engine.opts),
             "temperature": request.app.state.engine.temperature,
+            "escalation": escalation_info,
         }
 
     @app.get("/v1/models", response_model=ModelMetadataList)
@@ -177,7 +216,10 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
             return _error(
                 529, "overloaded_error", "Server is overloaded, retry with backoff", {"retry-after-ms": "500"}
             )
-        # Queue wait + inference, excluding request validation and network overhead.
+        escalator = getattr(request.app.state, "escalator", None)
+        if escalator is not None:
+            resp = await escalator.escalate_response(body, resp)
+        # Queue wait + inference (+ optional escalation), excluding request validation and network overhead.
         request.state.server_ms = round(1000 * (time.perf_counter() - t0), 1)
         return resp
 
