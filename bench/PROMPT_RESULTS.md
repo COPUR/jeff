@@ -38,7 +38,7 @@ The other six tasks produce identical answer objects in the before/after runs. J
 
 Irony ranking improves, but its probabilities are less calibrated at the unchanged temperature.
 
-The raw T=1 run was also evaluated with `bench/calibrate.py`; see [calibration output](results/prompt_profiles_calibration.md). The global fitted temperature is 3.30, close to the current 3.2. Fitted temperatures are diagnostic, not new production defaults.
+The raw T=1 run was also evaluated with `bench/calibrate.py` (`bench/results/prompt_profiles_calibration.md`, local artifact not committed). The global fitted temperature is 3.30, close to the current 3.2. Fitted temperatures are diagnostic, not new production defaults.
 
 ## Runtime and checks
 
@@ -73,4 +73,4 @@ uv run python bench/calibrate.py --results bench/results/prompt_profiles.jsonl \
 
 The results file is append-only; summaries use the last row per run/item. Use `--prompt-profile original` for existing `--variants` sweeps.
 
-[Raw results](results/prompt_profiles.jsonl) · [Metrics and provenance](results/prompt_profiles.meta.json)
+Raw results: `bench/results/prompt_profiles.jsonl` · Metrics and provenance: `bench/results/prompt_profiles.meta.json` (local run artifacts not committed)
