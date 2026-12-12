@@ -45,3 +45,13 @@ bench = [
 dev = [
     "typesafe-sdk>=0.7.0",
 ]
+
+[tool.uv]
+constraint-dependencies = [
+    "filelock>=4.3.0",
+    "pillow>=13.0.0",
+    "aiohttp>=3.14.4",
+    "certifi>=2026.10.18",
+    "multidict>=6.9.1",
+    "setuptools>=84.1.0",
+]
