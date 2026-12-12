@@ -1,0 +1,88 @@
+# Free-only CI workflow: runs exclusively on self-hosted copur-free runners.
+# No GitHub-hosted runners and no paid third-party services.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests-and-coverage:
+    name: Tests & Coverage
+    runs-on: [self-hosted, copur-free]
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: "0.12.19"
+
+      - name: Verify uv.lock is up to date
+        run: uv lock --check
+
+      - name: Run ruff lint check
+        run: uv run --locked --extra dev ruff check .
+
+      - name: Run pytest with branch coverage
+        run: uv run --locked --extra dev --with pytest-cov pytest --cov=src/jeff --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml
+
+  gitleaks:
+    name: Secret Scan (gitleaks)
+    runs-on: [self-hosted, copur-free]
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository (full history)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks secret scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v gitleaks >/dev/null 2>&1; then
+            GITLEAKS_BIN="$(command -v gitleaks)"
+          else
+            OS="$(uname -s)"
+            ARCH="$(uname -m)"
+            VERSION="8.30.1"
+            if [ "${OS}" != "Linux" ]; then
+              echo "Unsupported OS for gitleaks fallback download: ${OS}" >&2
+              exit 1
+            fi
+            case "${ARCH}" in
+              x86_64|amd64)
+                TARBALL="gitleaks_${VERSION}_linux_x64.tar.gz"
+                EXPECTED_SHA256="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+                ;;
+              aarch64|arm64)
+                TARBALL="gitleaks_${VERSION}_linux_arm64.tar.gz"
+                EXPECTED_SHA256="e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080"
+                ;;
+              *)
+                echo "Unsupported architecture for gitleaks fallback download: ${ARCH}" >&2
+                exit 1
+                ;;
+            esac
+            TMPDIR="$(mktemp -d)"
+            trap 'rm -rf "${TMPDIR}"' EXIT
+            curl -fsSL -o "${TMPDIR}/${TARBALL}" \
+              "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/${TARBALL}"
+            printf '%s  %s\n' "${EXPECTED_SHA256}" "${TMPDIR}/${TARBALL}" | sha256sum -c -
+            tar -xzf "${TMPDIR}/${TARBALL}" -C "${TMPDIR}" gitleaks
+            chmod +x "${TMPDIR}/gitleaks"
+            GITLEAKS_BIN="${TMPDIR}/gitleaks"
+          fi
+          "${GITLEAKS_BIN}" git --log-opts="--all" --redact --no-banner .
